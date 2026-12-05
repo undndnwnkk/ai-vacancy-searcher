@@ -1,24 +1,12 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
-from anthropic import Anthropic, APIError
-from dotenv import load_dotenv
+from anthropic import APIError
 from pydantic import BaseModel
 import json
 from fastapi.responses import StreamingResponse
-from pathlib import Path
-
-load_dotenv()
-
-client = Anthropic(max_retries=3)
-
-MODEL = "claude-sonnet-5-5"
-SYSTEM = """Ты - карьерный ассистент разработчика. Помогаешь искать работу в IT: 
-разбирать вакансии, готовиться к собеседованиям, писать сопроводительный письма.
-Пиши по-русски, коротко и по делу.
-"""
-DATA = Path("data")
-VACANCIES = json.loads((DATA / "vacancies.json").read_text(encoding="utf-8"))
-RESUME = (DATA / "resume.md").read_text(encoding="utf-8")
+from app.store import RESUME, VACANCIES, short_salary
+from app.agent import MODEL, client, run_agent
+from app.tools import APPLICATIONS
 
 app = FastAPI()
 
@@ -45,17 +33,12 @@ def chat(req: ChatRequest):
 
         # second version with streaming
         try:
-            with client.messages.stream(
-                model=MODEL,
-                max_tokens=1024,
-                system=SYSTEM,
-                messages=req.messages
-            ) as stream:
-                for text in stream.text_stream:
-                    yield event({"type": "text", "text": text}) 
+            for e in run_agent(req.messages):
+                yield event(e)
         except APIError as e:
-            yield event({"type": "error", "message":f"Ошибка модели: {e.message}"})
-        yield event({"type":"done"})
+            yield event({"type": "error", "message": f"Ошибка модели: {e.message}"})
+        yield event({"type": "done"})
+
     return StreamingResponse(events(), media_type="text\event-stream")
 
 @app.get("/api/vacancies")
@@ -75,6 +58,10 @@ def get_vacancy(vacancy_id: int):
 @app.get("/api/resume")
 def get_resume():
     return {"text": RESUME}
+
+@app.get("/api/applications")
+def list_applications():
+    return APPLICATIONS[::-1]
 
 class Match(BaseModel):
     score: int
@@ -108,9 +95,5 @@ def analyze_vacancy(req: AnalyzeRequest) -> VacancyAnalysis:
     )
 
     return response.parsed_output
-
-def short_salary(v: dict) -> str:
-    sign = {"RUB": "₽", "USD": "$", "EUR": "€"}[v["currency"]]
-    return f"{v['salary_from']:,}--{v['salary_to']:,} {sign}".replace(",", " ")
 
 app.mount("/", StaticFiles(directory="web", html=True), name="web")
