@@ -47,6 +47,27 @@ TOOLS = [
         "name": "list_applications",
         "description": "Показать все отклики пользователя из трекера.",
         "input_schema": {"type": "object", "properties": {}}
+    },
+    {
+        "name": "update_application_status",
+        "description": "Поменять статус отклика. На выбор: sent, interview, offer, rejected.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "application_id": {"type": "integer"},
+                "status": {"type": "string", "enum": ["sent", "interview", "offer", "rejected"]}
+            }
+        }
+    },
+    {
+        "name": "delete_application",
+        "description": "Удалить отклик по его id, вызывай только после прямой просьбы пользователя.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "application_id": {"type": "integer"}
+            }
+        }
     }
 ]
 
@@ -86,12 +107,29 @@ def add_application(company, position, vacancy_id=None, note=None):
 def list_applciations():
     return APPLICATIONS
 
+def update_application_status(application_id, status):
+    for a in APPLICATIONS:
+        if a["id"] == application_id:
+            a["status"] = status
+            return {"application": a}
+
+    return "Отклик не найден"
+
+def delete_application(application_id):
+    for a in APPLICATIONS:
+        if a["id"] == application_id:
+            APPLICATIONS.remove(a)
+            return "Отклик удален"
+    return "Отклик не найден"
+
 FUNCTIONS = {
     "filter_vacancies": filter_vacancies,
     "get_resume": get_resume,
     "get_vacancy": get_vacancy,
     "add_application": add_application,
-    "list_applications": list_applciations
+    "list_applications": list_applciations,
+    "update_application_status": update_application_status,
+    "delete_application": delete_application
 }
 
 def run_tool(name: str, args: dict) -> str:
