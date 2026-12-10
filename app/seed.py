@@ -4,6 +4,7 @@ import numpy as np
 
 from app.db import connect, create_tables
 from app.embeddings import embed
+from app.rag import index_notes
 from app.store import DATA
 
 
@@ -24,6 +25,7 @@ def main():
             {**v, "embedding": np.array(vector)},
         )
     print("Загружено вакансий:", len(vacancies))
+    print("Кусков заметок:", index_notes())
 
 
 if __name__ == "__main__":

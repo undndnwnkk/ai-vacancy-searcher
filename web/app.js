@@ -1,11 +1,10 @@
 const API = "/api";
 const $ = (id) => document.getElementById(id);
 
-const history = []; // весь диалог: [{role: "user" | "assistant", content: "..."}]
+const history = [];
 let busy = false;
 const STATUS = { sent: "Отправил", interview: "Собеседование", offer: "Оффер", rejected: "Отказ" };
 
-// ---------- Ошибки ----------
 
 function showError(text) {
   $("error").textContent = text;
@@ -27,7 +26,6 @@ async function request(method, url, body) {
   return res.json();
 }
 
-// ---------- Вкладки ----------
 
 document.querySelectorAll(".tabs button").forEach((btn) => {
   btn.onclick = () => {
@@ -37,7 +35,6 @@ document.querySelectorAll(".tabs button").forEach((btn) => {
   };
 });
 
-// ---------- Вакансии ----------
 
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -96,7 +93,6 @@ async function analyze(id, box) {
   }
 }
 
-// ---------- Отклики и резюме ----------
 
 async function loadApplications() {
   try {
@@ -114,7 +110,6 @@ async function loadApplications() {
       $("applications").appendChild(li);
     }
   } catch (e) {
-    // На ранних этапах курса этой ручки ещё нет — молча пропускаем 404.
     if (!String(e.message).includes("404")) showError(e.message);
   }
 }
@@ -128,7 +123,6 @@ async function loadResume() {
   }
 }
 
-// ---------- Чат ----------
 
 function addBubble(role, text = "") {
   $("messages").querySelector(".hint")?.remove();
@@ -152,7 +146,6 @@ function addTool(event) {
 }
 
 function render(text) {
-  // Минимальная разметка: экранируем HTML и делаем **жирный**.
   return escapeHtml(text.trim()).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
 }
 
@@ -167,8 +160,8 @@ async function send(text) {
   history.push({ role: "user", content: text });
   addBubble("user", text);
 
-  let bubble = null;   // текущий пузырь ассистента
-  let answer = "";     // весь текст ответа — пойдёт в историю
+  let bubble = null;
+  let answer = "";
   let lastTool = null;
 
   try {
@@ -180,7 +173,6 @@ async function send(text) {
     if (!res.ok) throw new Error(`POST /chat → ${res.status}: ${await res.text()}`);
     if (!res.body) throw new Error("Сервер не вернул поток");
 
-    // Читаем Server-Sent Events: строки вида "data: {...}", разделённые пустой строкой.
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -207,7 +199,7 @@ async function send(text) {
           scrollDown();
         } else if (event.type === "tool_call") {
           bubble?.classList.remove("typing");
-          bubble = null; // после инструмента ответ продолжится в новом пузыре
+          bubble = null;
           lastTool = addTool(event);
         } else if (event.type === "tool_result") {
           if (lastTool) lastTool.querySelector("pre").textContent = event.output;
@@ -222,7 +214,7 @@ async function send(text) {
   } finally {
     bubble?.classList.remove("typing");
     if (answer.trim()) history.push({ role: "assistant", content: answer.trim() });
-    else history.pop(); // ответа не было — убираем вопрос, чтобы история не сломалась
+    else history.pop();
     busy = false;
     $("send").disabled = false;
   }

@@ -3,9 +3,9 @@ import json
 import numpy as np
 
 from app.embeddings import embed
+from app.rag import search_notes
 from app.store import RESUME, card, conn
 
-# Список инструментов для модели: название, описание и какие параметры принимает.
 TOOLS = [
     {
         "name": "get_resume",
@@ -38,6 +38,15 @@ TOOLS = [
         },
     },
     {
+        "name": "search_notes",
+        "description": "Найти в заметках пользователя с прошлых собеседований, что спрашивали в компаниях: вопросы, задачи, этапы. Вызывай на вопросы про подготовку к собесу и про конкретные компании.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"query": {"type": "string", "description": "Что ищем, например «вопросы по RAG» или «Гейтвей Лабс лайвкодинг»"}},
+            "required": ["query"],
+        },
+    },
+    {
         "name": "get_vacancy",
         "description": "Вернуть полный текст вакансии по id.",
         "input_schema": {
@@ -64,27 +73,6 @@ TOOLS = [
         "name": "list_applications",
         "description": "Показать все отклики пользователя из трекера.",
         "input_schema": {"type": "object", "properties": {}},
-    },
-    {
-        "name": "update_application_status",
-        "description": "Поменять статус отклика. На выбор: sent, interview, offer, rejected.",
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "application_id": {"type": "integer"},
-                "status": {"type": "string", "enum": ["sent", "interview", "offer", "rejected"]},
-            },
-            "required": ["application_id", "status"],
-        },
-    },
-    {
-        "name": "delete_application",
-        "description": "Удалить отклик по его id. Вызывай только после прямой просьбы пользователя.",
-        "input_schema": {
-            "type": "object",
-            "properties": {"application_id": {"type": "integer"}},
-            "required": ["application_id"],
-        },
     },
 ]
 
@@ -146,34 +134,17 @@ def list_applications():
     ).fetchall()
 
 
-def update_application_status(application_id, status):
-    row = conn.execute(
-        """UPDATE applications SET status = %s WHERE id = %s
-           RETURNING id, company, position, vacancy_id, status, note""",
-        (status, application_id),
-    ).fetchone()
-    return {"updated": row} if row else "Отклик не найден"
-
-
-def delete_application(application_id):
-    deleted = conn.execute("DELETE FROM applications WHERE id = %s", (application_id,)).rowcount
-    return "Отклик удалён" if deleted else "Отклик не найден"
-
-
-# Название инструмента → функция, которая его выполняет.
 FUNCTIONS = {
     "get_resume": get_resume,
     "search_vacancies": search_vacancies,
     "filter_vacancies": filter_vacancies,
+    "search_notes": search_notes,
     "get_vacancy": get_vacancy,
     "add_application": add_application,
     "list_applications": list_applications,
-    "update_application_status": update_application_status,
-    "delete_application": delete_application,
 }
 
 
 def run_tool(name: str, args: dict) -> str:
-    """Выполнить инструмент, который выбрала модель, и вернуть результат текстом."""
     result = FUNCTIONS[name](**args)
-    return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, default=str)
+    return result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)

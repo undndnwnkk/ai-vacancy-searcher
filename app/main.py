@@ -1,18 +1,37 @@
 import json
+import os
+import time
+from collections import defaultdict, deque
 
 from anthropic import APIError
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from app.agent import MODEL, client, run_agent
+from app.agent import client, run_agent
+from app.tracing import spent_today
 from app.store import RESUME, card, conn
 
 app = FastAPI()
 
+FAST_MODEL = os.getenv("FAST_MODEL", "claude-haiku-5-5")
+RATE_LIMIT = 10
+DAILY_BUDGET_USD = 5.0
+recent = defaultdict(deque)
 
-# ---------- Вакансии, отклики, резюме ----------
+
+def check_limits(ip: str):
+    now = time.time()
+    calls = recent[ip]
+    while calls and now - calls[0] > 60:
+        calls.popleft()
+    if len(calls) >= RATE_LIMIT:
+        raise HTTPException(429, "Слишком много запросов. Подожди минуту.")
+    if spent_today() >= DAILY_BUDGET_USD:
+        raise HTTPException(429, "Дневной бюджет на модель закончился.")
+    calls.append(now)
+
 
 @app.get("/api/vacancies")
 def list_vacancies():
@@ -46,8 +65,6 @@ def get_resume():
     return {"text": RESUME}
 
 
-# ---------- Разбор вакансии: structured output ----------
-
 class Match(BaseModel):
     score: int
     strengths: list[str]
@@ -70,9 +87,10 @@ class AnalyzeRequest(BaseModel):
 
 
 @app.post("/api/vacancies/analyze")
-def analyze_vacancy(req: AnalyzeRequest) -> VacancyAnalysis:
+def analyze_vacancy(req: AnalyzeRequest, request: Request) -> VacancyAnalysis:
+    check_limits(request.client.host)
     response = client.messages.parse(
-        model=MODEL,
+        model=FAST_MODEL,
         max_tokens=1500,
         messages=[{
             "role": "user",
@@ -84,8 +102,6 @@ def analyze_vacancy(req: AnalyzeRequest) -> VacancyAnalysis:
     return response.parsed_output
 
 
-# ---------- Чат с агентом ----------
-
 class ChatRequest(BaseModel):
     messages: list[dict]
 
@@ -95,7 +111,9 @@ def event(data: dict) -> str:
 
 
 @app.post("/api/chat")
-def chat(req: ChatRequest):
+def chat(req: ChatRequest, request: Request):
+    check_limits(request.client.host)
+
     def events():
         try:
             for e in run_agent(req.messages):

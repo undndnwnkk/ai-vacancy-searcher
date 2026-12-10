@@ -7,7 +7,6 @@ EMBED_MODEL = "bge-m3"
 
 
 def embed(texts: list[str]) -> list[list[float]]:
-    """Превращает тексты в векторы: по 1024 числа на каждый текст."""
     resp = httpx.post(
         f"{OLLAMA_URL}/api/embed",
         json={"model": EMBED_MODEL, "input": texts},
