@@ -2,7 +2,15 @@
 
 **English** · [Русский](README.ru.md)
 
-An AI career assistant for developers. It searches and filters job vacancies, compares them with your resume, recalls notes from past interviews, drafts cover letters and keeps a tracker of your applications, all through a chat with an LLM agent.
+An AI career assistant for developers. You chat with an LLM agent that searches vacancies, compares them with a resume, recalls notes from past interviews, drafts cover letters and tracks applications.
+
+I built it while learning AI engineering. The resume, vacancies and interview notes in `data/` are made-up sample data, and the agent answers in Russian.
+
+Good places to start reading the code:
+
+- [app/agent.py](app/agent.py): the LangGraph loop, including the step that asks for confirmation before a write
+- [app/rag.py](app/rag.py): hybrid search that merges vector and full-text results by rank
+- [evals/run.py](evals/run.py): tool-call checks first, then a second model that looks for unsupported facts
 
 ## Features
 
@@ -10,10 +18,11 @@ An AI career assistant for developers. It searches and filters job vacancies, co
 - **Semantic and hybrid search.** Vacancies and interview notes are embedded locally with `bge-m3` (Ollama) and stored in Postgres + pgvector. Notes use hybrid retrieval: vector similarity plus Postgres full-text search, merged by rank.
 - **Structured vacancy analysis.** Paste any vacancy text and get a typed breakdown (title, company, salary, format, skills) plus a match score, strengths and gaps against your resume.
 - **Application tracker.** The agent can add applications, but only after you confirm. Actions that change data go through a confirmation step in the graph.
-- **MCP servers.** The same tools are exposed over MCP: a Python server (`mcp_server.py`) and a Go server with application statistics (`go-mcp/`).
+- **MCP servers.** A Python server (`mcp_server.py`) exposes four of the agent's read-only tools. A Go server (`go-mcp/`) returns application statistics.
 - **Evals.** A test set of questions checks which tools the agent calls and what it mentions, and a second model acts as a judge for hallucinations.
-- **Tracing and cost control.** Every model call is logged with token counts, cache hits, cost and latency. The API has a per-IP rate limit and a daily budget.
-- **Safety.** Prompt caching for the system prompt and tools, and a system prompt that treats vacancy texts, notes and pasted content as data, not instructions (prompt-injection protection).
+- **Tracing and cost control.** Every agent step is logged with token counts, cache hits, cost and latency. The API has a per-IP rate limit and stops at a daily budget of $5 in logged agent costs. Vacancy analysis calls aren't logged yet, so they don't count towards it.
+- **Prompt injection.** The system prompt tells the model to treat vacancy texts, notes and pasted content as data. That lowers the risk but doesn't remove it, so adding an application also requires a separate "yes" from the user, checked in code.
+- **Prompt caching.** The system prompt and tool definitions are cached between calls.
 - **Local model option.** Point the agent at Ollama (e.g. `qwen3:8b`) instead of the Anthropic API with one setting.
 
 ## Tech stack
@@ -39,7 +48,7 @@ app/
   embeddings.py   Embeddings via Ollama
   db.py           Database schema and connection
   store.py        Shared connection, resume, vacancy cards
-  tracing.py      Logging tokens and cost of every model call
+  tracing.py      Logging tokens and cost of every agent step
   seed.py         Loads vacancies and notes into the database
 evals/            Test cases and the eval runner with an LLM judge
 mcp_server.py     Python MCP server exposing the assistant's tools
