@@ -1,11 +1,13 @@
 # Go MCP-сервер: статистика откликов
 
+Один инструмент, `applications_stats`: сколько откликов в трекере и сколько в каждом статусе. Перед запуском подними базу и загрузи данные по [основному README](../README.ru.md).
+
 ```bash
 cd go-mcp
-go mod init applications-mcp
-go get github.com/modelcontextprotocol/go-sdk@latest github.com/jackc/pgx/v5@latest
 go build -o applications-mcp .
 ```
+
+Адрес базы берётся из `DATABASE_URL`, по умолчанию `postgres://postgres:secret@localhost:5434/postgres`.
 
 Подключить к Claude Code:
 
